@@ -24,22 +24,8 @@ test("Life Orb multiplies the primary damage value", () => {
   assert.equal(stack.value, 1.3);
 });
 
-test("Assault Vest only applies when the holder is the defender taking a special hit", () => {
-  const findings = [{ name: "Assault Vest", confidence: CONFIDENCE.POSSIBLE, turn: 5 }];
-  // POSSIBLE never feeds the primary value regardless of context.
-  const stackAsPossible = buildModifierStack({
-    weather: "none",
-    terrain: "none",
-    moveType: "normal",
-    moveCategory: "special",
-    side: "defender",
-    abilityFindings: [],
-    itemFindings: findings,
-  });
-  assert.equal(stackAsPossible.value, 1);
-  assert.equal(stackAsPossible.alternates.length, 1);
-
-  const applied = buildModifierStack({
+test("Assault Vest never touches the damage-stack value — it's a Sp.Def stat multiplier, applied in stats.js", () => {
+  const stack = buildModifierStack({
     weather: "none",
     terrain: "none",
     moveType: "normal",
@@ -48,18 +34,8 @@ test("Assault Vest only applies when the holder is the defender taking a special
     abilityFindings: [],
     itemFindings: [{ name: "Assault Vest", confidence: CONFIDENCE.LIKELY, turn: 5 }],
   });
-  assert.equal(applied.value, 1 / 1.5);
-
-  const wrongCategory = buildModifierStack({
-    weather: "none",
-    terrain: "none",
-    moveType: "normal",
-    moveCategory: "physical",
-    side: "defender",
-    abilityFindings: [],
-    itemFindings: [{ name: "Assault Vest", confidence: CONFIDENCE.LIKELY, turn: 5 }],
-  });
-  assert.equal(wrongCategory.value, 1); // no effect vs physical moves
+  assert.equal(stack.value, 1);
+  assert.equal(stack.primaryFindings.length, 1); // still surfaced, just not multiplied in
 });
 
 test("ambiguous Choice item detection never guesses a damage multiplier", () => {

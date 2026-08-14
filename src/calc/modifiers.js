@@ -145,14 +145,15 @@ const DAMAGE_EFFECTS = {
 
   "Multiscale/Sturdy-like bulk (behavioral)": (ctx) => (ctx.side === "defender" ? 0.5 : null),
 
-  "Assault Vest": (ctx) =>
-    ctx.side === "defender" && ctx.moveCategory === "special" ? 1 / 1.5 : null,
-
   // Deliberately absent (no final-stage multiplier — see comment above):
   //   "Choice item (Scarf/Band/Specs)"      -> ambiguous, and even when
   //                                             resolved, Band/Specs scale
   //                                             the attack stat, not this.
   //   "Choice Scarf (speed variant)"        -> speed only, no damage effect.
+  //   "Assault Vest"                        -> +50% Sp.Def is a stat
+  //                                             multiplier, same category
+  //                                             as Choice Band/Specs — see
+  //                                             stats.js, not here.
   //   "Intimidate"                          -> scales the Attack stat.
   //   "Unaware (behavioral)"                -> ignores stat stages, isn't
   //                                             itself a stat/damage mult.
