@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { typeEffectiveness, singleTypeEffectiveness, isSTAB } = require("./types");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { typeEffectiveness, singleTypeEffectiveness, isSTAB } from "./types.js";
 
 test("single-type matchups", () => {
   assert.equal(singleTypeEffectiveness("water", "fire"), 2);

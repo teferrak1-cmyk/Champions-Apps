@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { CONFIDENCE, buildModifierStack } = require("./modifiers");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CONFIDENCE, buildModifierStack } from "./modifiers.js";
 
 test("weather and terrain still apply as before", () => {
   const stack = buildModifierStack({

@@ -1,7 +1,7 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { CONFIDENCE } = require("./modifiers");
-const { calcBaseDamage, calcDamageRoll, calcDamageRange, percentOfMaxHp, calcVGCDamageRange } = require("./damage");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CONFIDENCE } from "./modifiers.js";
+import { calcBaseDamage, calcDamageRoll, calcDamageRange, percentOfMaxHp, calcVGCDamageRange } from "./damage.js";
 
 test("calcBaseDamage matches hand-checked formula output", () => {
   // level 50, power 80, 150 attack vs 100 defense

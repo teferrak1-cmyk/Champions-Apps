@@ -11,9 +11,9 @@
  * for ladder practice, not claimed to be bit-perfect.
  */
 
-const { CONFIDENCE, buildModifierStack, DAMAGE_EFFECTS } = require("./modifiers");
-const { resolveEffectiveStat, ITEM_STAT_MULTIPLIERS, ABILITY_STAGE_DELTAS } = require("./stats");
-const { typeEffectiveness } = require("./types");
+import { CONFIDENCE, buildModifierStack, DAMAGE_EFFECTS } from "./modifiers.js";
+import { resolveEffectiveStat, ITEM_STAT_MULTIPLIERS, ABILITY_STAGE_DELTAS } from "./stats.js";
+import { typeEffectiveness } from "./types.js";
 
 // ---------- Core formula ----------
 
@@ -204,7 +204,7 @@ function calcVGCDamageRange({
   return { ...primary, alternates };
 }
 
-module.exports = {
+export {
   RANDOM_FACTORS,
   calcBaseDamage,
   calcDamageRoll,

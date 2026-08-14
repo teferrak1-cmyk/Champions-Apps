@@ -11,7 +11,7 @@
  * to show as an alternate branch, same as buildModifierStack does.
  */
 
-const { CONFIDENCE } = require("./modifiers");
+import { CONFIDENCE } from "./modifiers.js";
 
 // ---------- Base stat formula ----------
 
@@ -162,7 +162,7 @@ function resolveEffectiveStat({
   return stat;
 }
 
-module.exports = {
+export {
   NATURES,
   STAT_STAGE_MULTIPLIERS,
   ABILITY_STAGE_DELTAS,

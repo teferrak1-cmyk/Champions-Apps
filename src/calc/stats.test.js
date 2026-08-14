@@ -1,7 +1,7 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { CONFIDENCE } = require("./modifiers");
-const {
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CONFIDENCE } from "./modifiers.js";
+import {
   calcStat,
   natureMultiplierFor,
   applyStatStage,
@@ -10,7 +10,7 @@ const {
   resolveEffectiveStat,
   statRange,
   exceedsValidRange,
-} = require("./stats");
+} from "./stats.js";
 
 test("calcStat matches the known formula for HP and other stats", () => {
   // base 100, 31 IV, 252 EV, level 50, Adamant (+atk)

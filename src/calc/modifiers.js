@@ -211,7 +211,7 @@ function buildModifierStack({
   return { ...stack, primaryFindings, alternates };
 }
 
-module.exports = {
+export {
   CONFIDENCE,
   WEATHER_MODIFIERS,
   TERRAIN_MODIFIERS,

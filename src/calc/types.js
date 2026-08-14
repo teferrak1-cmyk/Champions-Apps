@@ -47,7 +47,7 @@ function isSTAB(moveType, pokemonTypes) {
   return pokemonTypes.includes(moveType);
 }
 
-module.exports = {
+export {
   TYPE_CHART,
   ALL_TYPES,
   singleTypeEffectiveness,
