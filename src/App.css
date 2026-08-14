@@ -24,6 +24,18 @@
   color: var(--accent);
 }
 
+.clue {
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--accent);
+  margin: 0 0 1.25rem;
+}
+
+.reveal {
+  font-weight: 600;
+  margin: 0 0 0.4rem;
+}
+
 .matchup {
   display: grid;
   grid-template-columns: 1fr auto 1fr;

@@ -4,20 +4,25 @@
  * types + damage), and lets the caller score a percent-of-HP guess
  * against the actual range.
  *
- * v1 assumes full information (no hidden items/abilities) — it's here to
- * exercise the calc engine end-to-end with real Pokemon data. Layering in
- * modifiers.js's confidence-tagged inference (so the trainer can hide an
- * opponent's item/ability and make you reason under uncertainty, the way
- * a real ladder match would) is the natural next step once there's a
- * reason to plug it in here.
+ * Some matchups now carry a hidden-info twist — a POSSIBLE-confidence
+ * item finding (Life Orb on the attacker, or Assault Vest on the
+ * defender when the move is special) that the player is shown as a clue
+ * but not told the truth of. This is what modifiers.js's confidence
+ * tiers and damage.js's alternate-range computation were actually built
+ * for: `result.alternates` already contains the "if this is real"
+ * range, so the trainer just has to pick a secret ground truth and score
+ * against whichever range turns out correct — the same reasoning a real
+ * ladder match demands.
  */
 
 import { getSpecies, getMove, isSpreadMove } from "../data/dex.js";
 import { TRAINER_POOL } from "../data/trainerPool.js";
 import { calcStat, natureMultiplierFor } from "../calc/stats.js";
 import { calcVGCDamageRange } from "../calc/damage.js";
+import { CONFIDENCE } from "../calc/modifiers.js";
 
 const LEVEL = 50;
+const HIDDEN_INFO_CHANCE = 0.5; // how often a matchup carries a twist at all
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -25,6 +30,22 @@ function pickRandom(list) {
 
 function statNamesFor(category) {
   return category === "Special" ? { off: "spa", def: "spd" } : { off: "atk", def: "def" };
+}
+
+// Picks at most one plausible hidden-info twist for this move, or null
+// for a "clean read" matchup with full information. Assault Vest is only
+// offered against special moves — it does nothing against physical ones,
+// so proposing it there would be a clue with no actual stakes.
+function pickHiddenInfoTwist(move) {
+  if (Math.random() >= HIDDEN_INFO_CHANCE) return null;
+
+  const eligible = [{ name: "Life Orb", side: "attacker" }];
+  if (move.category === "Special") {
+    eligible.push({ name: "Assault Vest", side: "defender" });
+  }
+
+  const choice = pickRandom(eligible);
+  return { ...choice, isReal: Math.random() < 0.5 };
 }
 
 function generateMatchup() {
@@ -73,6 +94,14 @@ function generateMatchup() {
   const attackerTypes = attackerSpecies.types.map((t) => t.toLowerCase());
   const defenderTypes = defenderSpecies.types.map((t) => t.toLowerCase());
 
+  const twist = pickHiddenInfoTwist(move);
+  const attackerItemFindings = [];
+  const defenderItemFindings = [];
+  if (twist) {
+    const finding = { name: twist.name, confidence: CONFIDENCE.POSSIBLE, turn: 1 };
+    (twist.side === "attacker" ? attackerItemFindings : defenderItemFindings).push(finding);
+  }
+
   const result = calcVGCDamageRange({
     level: LEVEL,
     power: move.basePower,
@@ -83,7 +112,7 @@ function generateMatchup() {
       statName: offStat,
       isSTAB: attackerTypes.includes(moveType),
       abilityFindings: [],
-      itemFindings: [],
+      itemFindings: attackerItemFindings,
     },
     defender: {
       baseStat: defenderStat,
@@ -91,7 +120,7 @@ function generateMatchup() {
       types: defenderTypes,
       maxHp: defenderMaxHp,
       abilityFindings: [],
-      itemFindings: [],
+      itemFindings: defenderItemFindings,
     },
   });
 
@@ -106,13 +135,30 @@ function generateMatchup() {
       isSpreadMove: isSpreadMove(move),
     },
     result,
+    // isReal is the secret ground truth — UI code should only reveal it
+    // after the player has guessed, not before.
+    hiddenInfo: twist ? { name: twist.name, side: twist.side, isReal: twist.isReal } : null,
   };
+}
+
+// The range a guess should actually be scored against: the primary range
+// if there's no twist (or the twist turned out false), or the matching
+// alternate range if the twist turned out true. Falls back to the
+// primary range if no matching alternate was computed — this isn't just
+// defensive: it's the correct answer when the matchup is a type immunity
+// (e.g. a secretly-Assault-Vest Dark-type defender against a Psychic
+// move), where damage.js rightly omits a no-op alternate since the item
+// can't turn 0 damage into anything else.
+function correctRangeFor(matchup) {
+  if (!matchup.hiddenInfo || !matchup.hiddenInfo.isReal) return matchup.result;
+  const alt = matchup.result.alternates.find((a) => a.name === matchup.hiddenInfo.name);
+  return alt ? alt.range : matchup.result;
 }
 
 // A guess is scored as a hit if it lands inside the real min/max percent
 // range; otherwise it's off by however far outside that range it fell.
-function scoreGuess(guessPercent, result) {
-  const { minPercent, maxPercent } = result;
+function scoreGuess(guessPercent, range) {
+  const { minPercent, maxPercent } = range;
   if (guessPercent >= minPercent && guessPercent <= maxPercent) {
     return { hit: true, distance: 0 };
   }
@@ -120,4 +166,4 @@ function scoreGuess(guessPercent, result) {
   return { hit: false, distance };
 }
 
-export { generateMatchup, scoreGuess, LEVEL };
+export { generateMatchup, scoreGuess, correctRangeFor, LEVEL };

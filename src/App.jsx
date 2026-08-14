@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { generateMatchup, scoreGuess } from "./game/damageTrainer.js";
+import { generateMatchup, scoreGuess, correctRangeFor } from "./game/damageTrainer.js";
 import "./App.css";
 
 function PokemonTypes({ types }) {
@@ -24,8 +24,9 @@ function App() {
     e.preventDefault();
     if (outcome || guess === "") return;
     const guessPercent = Number(guess);
-    const scored = scoreGuess(guessPercent, matchup.result);
-    setOutcome(scored);
+    const range = correctRangeFor(matchup);
+    const scored = scoreGuess(guessPercent, range);
+    setOutcome({ ...scored, range });
     setScore((s) => ({ correct: s.correct + (scored.hit ? 1 : 0), total: s.total + 1 }));
   }
 
@@ -35,7 +36,8 @@ function App() {
     setOutcome(null);
   }
 
-  const { attacker, defender, move, result } = matchup;
+  const { attacker, defender, move, hiddenInfo } = matchup;
+  const clueTarget = hiddenInfo?.side === "attacker" ? attacker.species : defender.species;
 
   return (
     <div className="app">
@@ -70,6 +72,10 @@ function App() {
         </div>
       </div>
 
+      {hiddenInfo && !outcome && (
+        <p className="clue">🔍 Clue: {clueTarget} might be holding {hiddenInfo.name}</p>
+      )}
+
       <form className="guess-form" onSubmit={handleGuess}>
         <label htmlFor="guess">Your guess (% of defender's HP)</label>
         <div className="guess-row">
@@ -92,8 +98,13 @@ function App() {
 
       {outcome && (
         <div className={`outcome ${outcome.hit ? "hit" : "miss"}`}>
+          {hiddenInfo && (
+            <p className="reveal">
+              {clueTarget} {hiddenInfo.isReal ? "was" : "was not"} holding {hiddenInfo.name}
+            </p>
+          )}
           <p>
-            Actual range: {result.minPercent.toFixed(1)}% – {result.maxPercent.toFixed(1)}%
+            Actual range: {outcome.range.minPercent.toFixed(1)}% – {outcome.range.maxPercent.toFixed(1)}%
           </p>
           <p>{outcome.hit ? "Within range!" : `Off by ${outcome.distance.toFixed(1)} points`}</p>
           <button type="button" onClick={handleNext}>

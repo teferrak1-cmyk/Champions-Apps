@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateMatchup, scoreGuess } from "./damageTrainer.js";
+import { generateMatchup, scoreGuess, correctRangeFor } from "./damageTrainer.js";
 
 test("generateMatchup produces a real, internally-consistent matchup", () => {
   for (let i = 0; i < 25; i++) {
@@ -35,6 +35,69 @@ test("a Ground-type move against a Flying-type defender in the pool is a confirm
     }
   }
   assert.ok(sawImmunity, "expected at least one Ground-vs-Flying matchup in 200 tries");
+});
+
+test("Assault Vest is only ever proposed as a hidden-info twist for special moves", () => {
+  let sawAssaultVest = false;
+  let sawLifeOrb = false;
+  let sawNoTwist = false;
+  for (let i = 0; i < 400; i++) {
+    const matchup = generateMatchup();
+    if (!matchup.hiddenInfo) {
+      sawNoTwist = true;
+      continue;
+    }
+    if (matchup.hiddenInfo.name === "Assault Vest") {
+      sawAssaultVest = true;
+      assert.equal(matchup.hiddenInfo.side, "defender");
+      assert.equal(matchup.move.category, "Special");
+    }
+    if (matchup.hiddenInfo.name === "Life Orb") {
+      sawLifeOrb = true;
+      assert.equal(matchup.hiddenInfo.side, "attacker");
+    }
+  }
+  assert.ok(sawNoTwist, "expected some clean-read matchups with no twist");
+  assert.ok(sawLifeOrb, "expected Life Orb to come up as a twist");
+  assert.ok(sawAssaultVest, "expected Assault Vest to come up as a twist on a special move");
+});
+
+test("every hidden-info twist resolves to a real quantified alternate range, unless the matchup is already immune", () => {
+  for (let i = 0; i < 100; i++) {
+    const matchup = generateMatchup();
+    if (!matchup.hiddenInfo) continue;
+    const alt = matchup.result.alternates.find((a) => a.name === matchup.hiddenInfo.name);
+    if (matchup.result.typeMultiplier === 0) {
+      // e.g. a secretly-Assault-Vest Dark-type defender against a
+      // Psychic-type move: 0 damage either way, so damage.js correctly
+      // drops the item as a no-op alternate rather than showing a fake
+      // "different" range that's actually identical.
+      assert.equal(alt, undefined);
+      continue;
+    }
+    assert.ok(alt, `expected an alternate range for ${matchup.hiddenInfo.name}`);
+    assert.ok(alt.range, `expected ${matchup.hiddenInfo.name}'s alternate to be quantified, not null`);
+  }
+});
+
+test("correctRangeFor resolves to the primary range when there's no twist or the twist is false", () => {
+  const noTwist = { result: { minPercent: 10, maxPercent: 20, alternates: [] }, hiddenInfo: null };
+  assert.equal(correctRangeFor(noTwist), noTwist.result);
+
+  const falseTwist = {
+    result: { minPercent: 10, maxPercent: 20, alternates: [{ name: "Life Orb", range: { minPercent: 13, maxPercent: 26 } }] },
+    hiddenInfo: { name: "Life Orb", side: "attacker", isReal: false },
+  };
+  assert.equal(correctRangeFor(falseTwist), falseTwist.result);
+});
+
+test("correctRangeFor resolves to the matching alternate when the twist is real", () => {
+  const altRange = { minPercent: 13, maxPercent: 26 };
+  const realTwist = {
+    result: { minPercent: 10, maxPercent: 20, alternates: [{ name: "Life Orb", range: altRange }] },
+    hiddenInfo: { name: "Life Orb", side: "attacker", isReal: true },
+  };
+  assert.equal(correctRangeFor(realTwist), altRange);
 });
 
 test("scoreGuess reports a hit when the guess lands inside the real range", () => {
