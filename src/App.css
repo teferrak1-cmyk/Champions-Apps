@@ -24,6 +24,13 @@
   color: var(--accent);
 }
 
+.condition {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+}
+
 .clue {
   text-align: center;
   font-size: 0.9rem;

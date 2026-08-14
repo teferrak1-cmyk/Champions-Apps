@@ -62,6 +62,26 @@ test("Choice Scarf and Assault Vest apply their stat multiplier once confident",
   );
 });
 
+test("Choice Band and Choice Specs each apply their own stat, not the other one", () => {
+  assert.equal(
+    applyItemStatMultiplier(100, "atk", [{ name: "Choice Band", confidence: CONFIDENCE.LIKELY, turn: 2 }]),
+    150
+  );
+  assert.equal(
+    applyItemStatMultiplier(100, "spa", [{ name: "Choice Specs", confidence: CONFIDENCE.LIKELY, turn: 2 }]),
+    150
+  );
+  // Band doesn't touch Sp.Atk, Specs doesn't touch Attack
+  assert.equal(
+    applyItemStatMultiplier(100, "spa", [{ name: "Choice Band", confidence: CONFIDENCE.LIKELY, turn: 2 }]),
+    100
+  );
+  assert.equal(
+    applyItemStatMultiplier(100, "atk", [{ name: "Choice Specs", confidence: CONFIDENCE.LIKELY, turn: 2 }]),
+    100
+  );
+});
+
 test("ambiguous generic Choice item finding never guesses a stat multiplier", () => {
   assert.equal(
     applyItemStatMultiplier(100, "atk", [

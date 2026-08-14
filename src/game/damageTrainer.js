@@ -4,18 +4,33 @@
  * types + damage), and lets the caller score a percent-of-HP guess
  * against the actual range.
  *
- * Some matchups now carry a hidden-info twist — a POSSIBLE-confidence
- * item finding (Life Orb on the attacker, or Assault Vest on the
- * defender when the move is special) that the player is shown as a clue
- * but not told the truth of. This is what modifiers.js's confidence
- * tiers and damage.js's alternate-range computation were actually built
- * for: `result.alternates` already contains the "if this is real"
- * range, so the trainer just has to pick a secret ground truth and score
- * against whichever range turns out correct — the same reasoning a real
- * ladder match demands.
+ * Two different kinds of "extra info" show up in a matchup, and they're
+ * deliberately modeled differently:
+ *
+ * - Hidden-info twists: a POSSIBLE-confidence item finding (Life Orb,
+ *   Choice Band/Specs, Assault Vest) or ability finding (Multiscale) that
+ *   the player is shown as a clue but not told the truth of. This is
+ *   what modifiers.js's confidence tiers and damage.js's alternate-range
+ *   computation were built for — `result.alternates` already has the "if
+ *   this is real" range, so the trainer just picks a secret ground truth
+ *   and scores against whichever range turns out correct.
+ * - Confirmed conditions: Intimidate is NOT modeled as a guessable twist,
+ *   because it isn't hidden information in a real game — the moment an
+ *   Intimidate user switches in, you see the message. Making it a coin
+ *   flip the player has to guess about would contradict the app's own
+ *   CONFIRMED/POSSIBLE distinction. Instead, when it applies, it's
+ *   disclosed plainly up front and folded straight into the primary
+ *   calc — the skill being trained is remembering to account for a known
+ *   fact, not detecting an unknown one.
+ *
+ * Both are gated by which abilities a species can actually have
+ * (dex.js's speciesCanHaveAbility) — Multiscale is essentially only
+ * Dragonite, and Intimidate here is Landorus-Therian/Incineroar; offering
+ * either on an arbitrary species would be a fabricated possibility, not
+ * a training scenario.
  */
 
-import { getSpecies, getMove, isSpreadMove } from "../data/dex.js";
+import { getSpecies, getMove, isSpreadMove, speciesCanHaveAbility } from "../data/dex.js";
 import { TRAINER_POOL } from "../data/trainerPool.js";
 import { calcStat, natureMultiplierFor } from "../calc/stats.js";
 import { calcVGCDamageRange } from "../calc/damage.js";
@@ -23,6 +38,7 @@ import { CONFIDENCE } from "../calc/modifiers.js";
 
 const LEVEL = 50;
 const HIDDEN_INFO_CHANCE = 0.5; // how often a matchup carries a twist at all
+const INTIMIDATE_CHANCE = 0.5; // how often an eligible defender's Intimidate is in play
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -32,20 +48,50 @@ function statNamesFor(category) {
   return category === "Special" ? { off: "spa", def: "spd" } : { off: "atk", def: "def" };
 }
 
-// Picks at most one plausible hidden-info twist for this move, or null
-// for a "clean read" matchup with full information. Assault Vest is only
-// offered against special moves — it does nothing against physical ones,
-// so proposing it there would be a clue with no actual stakes.
-function pickHiddenInfoTwist(move) {
-  if (Math.random() >= HIDDEN_INFO_CHANCE) return null;
-
-  const eligible = [{ name: "Life Orb", side: "attacker" }];
-  if (move.category === "Special") {
-    eligible.push({ name: "Assault Vest", side: "defender" });
+// Item twists: any Pokemon can plausibly hold any item, so these are
+// gated only by move category, not species. Choice Band only matters for
+// physical attackers, Choice Specs/Assault Vest only for special ones —
+// offering the wrong one would be a clue with no actual stakes, same
+// reasoning as the original Assault Vest-only-on-special-moves rule.
+function itemTwistCandidates(move) {
+  const candidates = [{ name: "Life Orb", side: "attacker", kind: "item" }];
+  if (move.category === "Physical") {
+    candidates.push({ name: "Choice Band", side: "attacker", kind: "item" });
+  } else {
+    candidates.push({ name: "Choice Specs", side: "attacker", kind: "item" });
+    candidates.push({ name: "Assault Vest", side: "defender", kind: "item" });
   }
+  return candidates;
+}
 
+// Ability twists: gated by whether the defender species can actually
+// have the ability in question.
+function abilityTwistCandidates(defenderSpecies) {
+  const candidates = [];
+  if (speciesCanHaveAbility(defenderSpecies, "Multiscale")) {
+    candidates.push({ name: "Multiscale/Sturdy-like bulk (behavioral)", side: "defender", kind: "ability" });
+  }
+  return candidates;
+}
+
+// Picks at most one plausible hidden-info twist for this matchup, or
+// null for a "clean read" with full information.
+function pickHiddenInfoTwist(move, defenderSpecies) {
+  if (Math.random() >= HIDDEN_INFO_CHANCE) return null;
+  const eligible = [...itemTwistCandidates(move), ...abilityTwistCandidates(defenderSpecies)];
   const choice = pickRandom(eligible);
   return { ...choice, isReal: Math.random() < 0.5 };
+}
+
+// Intimidate only matters here when the move is physical (it drops
+// Attack, not Sp.Atk) and the defender is a species that can actually
+// have it. When both hold, it's a coin flip whether this particular
+// scenario includes an earlier Intimidate switch-in from the defender's
+// side — but once decided, it's disclosed as fact, never guessed.
+function rollConfirmedIntimidate(move, defenderSpecies) {
+  if (move.category !== "Physical") return false;
+  if (!speciesCanHaveAbility(defenderSpecies, "Intimidate")) return false;
+  return Math.random() < INTIMIDATE_CHANCE;
 }
 
 function generateMatchup() {
@@ -94,12 +140,28 @@ function generateMatchup() {
   const attackerTypes = attackerSpecies.types.map((t) => t.toLowerCase());
   const defenderTypes = defenderSpecies.types.map((t) => t.toLowerCase());
 
-  const twist = pickHiddenInfoTwist(move);
+  const attackerAbilityFindings = [];
   const attackerItemFindings = [];
+  const defenderAbilityFindings = [];
   const defenderItemFindings = [];
+
+  const confirmedIntimidate = rollConfirmedIntimidate(move, defenderSpecies);
+  if (confirmedIntimidate) {
+    attackerAbilityFindings.push({ name: "Intimidate", confidence: CONFIDENCE.CONFIRMED, turn: 1 });
+  }
+
+  const twist = pickHiddenInfoTwist(move, defenderSpecies);
   if (twist) {
     const finding = { name: twist.name, confidence: CONFIDENCE.POSSIBLE, turn: 1 };
-    (twist.side === "attacker" ? attackerItemFindings : defenderItemFindings).push(finding);
+    const targetArray =
+      twist.side === "attacker"
+        ? twist.kind === "ability"
+          ? attackerAbilityFindings
+          : attackerItemFindings
+        : twist.kind === "ability"
+          ? defenderAbilityFindings
+          : defenderItemFindings;
+    targetArray.push(finding);
   }
 
   const result = calcVGCDamageRange({
@@ -111,7 +173,7 @@ function generateMatchup() {
       baseStat: attackerStat,
       statName: offStat,
       isSTAB: attackerTypes.includes(moveType),
-      abilityFindings: [],
+      abilityFindings: attackerAbilityFindings,
       itemFindings: attackerItemFindings,
     },
     defender: {
@@ -119,7 +181,7 @@ function generateMatchup() {
       statName: defStat,
       types: defenderTypes,
       maxHp: defenderMaxHp,
-      abilityFindings: [],
+      abilityFindings: defenderAbilityFindings,
       itemFindings: defenderItemFindings,
     },
   });
@@ -135,6 +197,8 @@ function generateMatchup() {
       isSpreadMove: isSpreadMove(move),
     },
     result,
+    // Disclosed up front, not guessed — see the module comment.
+    confirmedIntimidate,
     // isReal is the secret ground truth — UI code should only reveal it
     // after the player has guessed, not before.
     hiddenInfo: twist ? { name: twist.name, side: twist.side, isReal: twist.isReal } : null,

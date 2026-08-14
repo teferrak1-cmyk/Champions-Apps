@@ -28,4 +28,12 @@ function isSpreadMove(move) {
   return move.target === "allAdjacent" || move.target === "allAdjacentFoes";
 }
 
-export { GEN, getSpecies, getMove, isSpreadMove };
+// Whether this species can actually have the given ability (any of its
+// normal or hidden ability slots) — used to keep ability-based scenarios
+// honest. Multiscale, for example, is essentially only Dragonite; without
+// this check nothing would stop it from being offered on Amoonguss.
+function speciesCanHaveAbility(species, abilityName) {
+  return Object.values(species.abilities).includes(abilityName);
+}
+
+export { GEN, getSpecies, getMove, isSpreadMove, speciesCanHaveAbility };

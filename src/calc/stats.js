@@ -117,12 +117,16 @@ function applyAbilityStageDeltas(baseStage, statName, abilityFindings = []) {
 // item (Scarf/Band/Specs)" finding is deliberately absent — it doesn't
 // tell us which of the three it is, and Band/Specs/Scarf boost different
 // stats, so applying any one multiplier here would be a guess dressed up
-// as fact. Resolve it to a specific item elsewhere before it reaches this
-// table (e.g. once the "Choice Scarf (speed variant)" signal confirms
-// which one).
+// as fact. "Choice Band"/"Choice Specs" below are different: they name a
+// specific, already-resolved item (e.g. once a caller has independently
+// established which one it is, or is constructing a known scenario
+// rather than inferring from ambiguous behavior), so they're honest to
+// apply directly.
 
 const ITEM_STAT_MULTIPLIERS = {
   "Choice Scarf (speed variant)": { stat: "spe", multiplier: 1.5 },
+  "Choice Band": { stat: "atk", multiplier: 1.5 },
+  "Choice Specs": { stat: "spa", multiplier: 1.5 },
   "Assault Vest": { stat: "spd", multiplier: 1.5 },
 };
 

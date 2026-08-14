@@ -36,7 +36,7 @@ function App() {
     setOutcome(null);
   }
 
-  const { attacker, defender, move, hiddenInfo } = matchup;
+  const { attacker, defender, move, hiddenInfo, confirmedIntimidate } = matchup;
   const clueTarget = hiddenInfo?.side === "attacker" ? attacker.species : defender.species;
 
   return (
@@ -71,6 +71,10 @@ function App() {
           <div className="hp">{defender.maxHp} HP</div>
         </div>
       </div>
+
+      {confirmedIntimidate && (
+        <p className="condition">📋 {defender.species} intimidated {attacker.species} earlier (-1 Atk, already factored in)</p>
+      )}
 
       {hiddenInfo && !outcome && (
         <p className="clue">🔍 Clue: {clueTarget} might be holding {hiddenInfo.name}</p>

@@ -37,29 +37,78 @@ test("a Ground-type move against a Flying-type defender in the pool is a confirm
   assert.ok(sawImmunity, "expected at least one Ground-vs-Flying matchup in 200 tries");
 });
 
-test("Assault Vest is only ever proposed as a hidden-info twist for special moves", () => {
-  let sawAssaultVest = false;
-  let sawLifeOrb = false;
-  let sawNoTwist = false;
-  for (let i = 0; i < 400; i++) {
+test("hidden-info twists only appear when eligible, and every type shows up given enough tries", () => {
+  const seen = { none: false, "Life Orb": false, "Choice Band": false, "Choice Specs": false, "Assault Vest": false, "Multiscale/Sturdy-like bulk (behavioral)": false };
+  for (let i = 0; i < 2000; i++) {
     const matchup = generateMatchup();
     if (!matchup.hiddenInfo) {
-      sawNoTwist = true;
+      seen.none = true;
       continue;
     }
-    if (matchup.hiddenInfo.name === "Assault Vest") {
-      sawAssaultVest = true;
-      assert.equal(matchup.hiddenInfo.side, "defender");
-      assert.equal(matchup.move.category, "Special");
-    }
-    if (matchup.hiddenInfo.name === "Life Orb") {
-      sawLifeOrb = true;
-      assert.equal(matchup.hiddenInfo.side, "attacker");
+    const { name, side } = matchup.hiddenInfo;
+    seen[name] = true;
+    switch (name) {
+      case "Life Orb":
+        assert.equal(side, "attacker");
+        break;
+      case "Choice Band":
+        assert.equal(side, "attacker");
+        assert.equal(matchup.move.category, "Physical");
+        break;
+      case "Choice Specs":
+        assert.equal(side, "attacker");
+        assert.equal(matchup.move.category, "Special");
+        break;
+      case "Assault Vest":
+        assert.equal(side, "defender");
+        assert.equal(matchup.move.category, "Special");
+        break;
+      case "Multiscale/Sturdy-like bulk (behavioral)":
+        assert.equal(side, "defender");
+        assert.equal(matchup.defender.species, "Dragonite"); // the only Multiscale-capable species in the pool
+        break;
+      default:
+        assert.fail(`unexpected hidden-info name: ${name}`);
     }
   }
-  assert.ok(sawNoTwist, "expected some clean-read matchups with no twist");
-  assert.ok(sawLifeOrb, "expected Life Orb to come up as a twist");
-  assert.ok(sawAssaultVest, "expected Assault Vest to come up as a twist on a special move");
+  for (const [key, wasSeen] of Object.entries(seen)) {
+    assert.ok(wasSeen, `expected to see "${key}" at least once in 2000 tries`);
+  }
+});
+
+test("confirmed Intimidate only ever appears on a physical move against an Intimidate-capable defender", () => {
+  let sawIntimidate = false;
+  let sawNoIntimidate = false;
+  for (let i = 0; i < 400; i++) {
+    const matchup = generateMatchup();
+    if (matchup.confirmedIntimidate) {
+      sawIntimidate = true;
+      assert.equal(matchup.move.category, "Physical");
+      assert.ok(
+        ["Landorus-Therian", "Incineroar"].includes(matchup.defender.species),
+        `unexpected Intimidate-capable defender: ${matchup.defender.species}`
+      );
+      // Disclosed as fact, not guessed: it's folded straight into
+      // matchup.result already, with no separate hiddenInfo entry of its
+      // own (a hidden-info twist can still independently co-occur in the
+      // same matchup — that's a different, unrelated finding).
+      assert.ok(matchup.result.min <= matchup.result.max);
+    } else {
+      sawNoIntimidate = true;
+    }
+  }
+  assert.ok(sawIntimidate, "expected confirmed Intimidate to come up at least once in 400 tries");
+  assert.ok(sawNoIntimidate, "expected plenty of matchups without Intimidate too");
+});
+
+test("Intimidate never appears on a defender that can't actually have the ability", () => {
+  for (let i = 0; i < 400; i++) {
+    const matchup = generateMatchup();
+    if (matchup.confirmedIntimidate) {
+      assert.notEqual(matchup.defender.species, "Amoonguss");
+      assert.notEqual(matchup.defender.species, "Gholdengo");
+    }
+  }
 });
 
 test("every hidden-info twist resolves to a real quantified alternate range, unless the matchup is already immune", () => {
