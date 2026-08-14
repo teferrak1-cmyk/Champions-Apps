@@ -24,6 +24,30 @@ function calcStat({ base, iv = 31, ev = 0, level = 50, isHP = false, natureMulti
   return Math.floor((core + 5) * natureMultiplier);
 }
 
+// The widest a stat can possibly be at a given level: 0 IV/EV with a
+// hindering nature at one end, 31 IV/252 EV with a boosting nature at the
+// other. This is what the "exceeds any valid nature/EV combo" behavioral
+// signatures in modifiers.js (e.g. Choice Scarf's speed tell) need in
+// order to actually be computable instead of just an aspirational field
+// on an event object — an observed stat outside this range can only be
+// explained by an item/ability multiplier, not a spread choice.
+function statRange({ base, level = 50, isHP = false }) {
+  if (isHP) {
+    return {
+      min: calcStat({ base, iv: 0, ev: 0, level, isHP: true }),
+      max: calcStat({ base, iv: 31, ev: 252, level, isHP: true }),
+    };
+  }
+  return {
+    min: calcStat({ base, iv: 0, ev: 0, level, natureMultiplier: 0.9 }),
+    max: calcStat({ base, iv: 31, ev: 252, level, natureMultiplier: 1.1 }),
+  };
+}
+
+function exceedsValidRange(observedStat, { base, level = 50, isHP = false }) {
+  return observedStat > statRange({ base, level, isHP }).max;
+}
+
 // ---------- Natures ----------
 // Each nature boosts one stat 10% and lowers another; neutral natures
 // affect neither. Look up a nature name to get the right multiplier for
@@ -143,6 +167,8 @@ module.exports = {
   STAT_STAGE_MULTIPLIERS,
   ABILITY_STAGE_DELTAS,
   ITEM_STAT_MULTIPLIERS,
+  statRange,
+  exceedsValidRange,
   calcStat,
   natureMultiplierFor,
   applyStatStage,

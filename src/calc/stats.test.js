@@ -8,6 +8,8 @@ const {
   applyAbilityStageDeltas,
   applyItemStatMultiplier,
   resolveEffectiveStat,
+  statRange,
+  exceedsValidRange,
 } = require("./stats");
 
 test("calcStat matches the known formula for HP and other stats", () => {
@@ -103,4 +105,17 @@ test("ignoreStage models Unaware: stage (including Intimidate) is skipped, item 
     itemFindings: [],
   });
   assert.equal(stat, 100); // Intimidate's drop is ignored entirely
+});
+
+test("statRange spans the widest possible spread at a given level", () => {
+  // base 100, level 50: worst case 0/0/hindering, best case 31/252/boosting
+  assert.deepEqual(statRange({ base: 100, level: 50 }), { min: 94, max: 167 });
+  // HP has no nature multiplier
+  assert.deepEqual(statRange({ base: 100, level: 50, isHP: true }), { min: 160, max: 207 });
+});
+
+test("exceedsValidRange flags an observed stat no legal spread could produce", () => {
+  assert.equal(exceedsValidRange(167, { base: 100, level: 50 }), false); // exactly the max is still legal
+  assert.equal(exceedsValidRange(200, { base: 100, level: 50 }), true); // needs Choice Scarf or similar
+  assert.equal(exceedsValidRange(150, { base: 100, level: 50 }), false);
 });
