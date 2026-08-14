@@ -127,24 +127,67 @@ function detectModifiers(events, signatures) {
   return findings;
 }
 
+// ---------- Damage effect for each ability/item finding ----------
+// Only findings whose effect is a genuine *final-stage* multiplier — same
+// stage as weather/terrain/Life Orb/Multiscale — belong here. Choice Band/
+// Specs/Scarf and Intimidate instead scale the raw Attack/Sp.Atk stat
+// *before* the damage formula runs; faking that as a post-hoc multiplier
+// on the final number is a different (and slightly wrong) calculation, so
+// those are deliberately left out — apply them wherever the attacking/
+// defending stat itself gets computed, upstream of this module.
+//
+// Each entry is a function of context so effects that depend on the move
+// (e.g. Assault Vest only helps against special moves) can return null —
+// "no multiplier to apply" — instead of guessing.
+
+const DAMAGE_EFFECTS = {
+  "Life Orb": () => 1.3, // 1.3x damage dealt by the holder, regardless of move
+
+  "Multiscale/Sturdy-like bulk (behavioral)": (ctx) => (ctx.side === "defender" ? 0.5 : null),
+
+  "Assault Vest": (ctx) =>
+    ctx.side === "defender" && ctx.moveCategory === "special" ? 1 / 1.5 : null,
+
+  // Deliberately absent (no final-stage multiplier — see comment above):
+  //   "Choice item (Scarf/Band/Specs)"      -> ambiguous, and even when
+  //                                             resolved, Band/Specs scale
+  //                                             the attack stat, not this.
+  //   "Choice Scarf (speed variant)"        -> speed only, no damage effect.
+  //   "Intimidate"                          -> scales the Attack stat.
+  //   "Unaware (behavioral)"                -> ignores stat stages, isn't
+  //                                             itself a stat/damage mult.
+};
+
 // ---------- Build the final modifier stack for the damage calc ----------
 // Only CONFIRMED and LIKELY findings feed the primary calc number.
 // POSSIBLE findings get shown as an alternate "if this is X instead" branch,
 // rather than silently folded in — same honesty principle as the EV ranges.
+//
+// `side` is which Pokemon in this matchup the finding is attached to
+// ("attacker" or "defender"); `moveCategory` is "physical" or "special".
+// Both are only needed to resolve conditional effects like Assault Vest.
 
-function buildModifierStack({ weather, terrain, moveType, abilityFindings, itemFindings }) {
+function buildModifierStack({
+  weather,
+  terrain,
+  moveType,
+  moveCategory,
+  side = "defender",
+  abilityFindings,
+  itemFindings,
+}) {
   const stack = { value: 1, sources: [] };
 
   const weatherMult = WEATHER_MODIFIERS[weather]?.[moveType];
   if (weatherMult) {
     stack.value *= weatherMult;
-    stack.sources.push({ name: weather, confidence: CONFIDENCE.CONFIRMED });
+    stack.sources.push({ name: weather, confidence: CONFIDENCE.CONFIRMED, multiplier: weatherMult });
   }
 
   const terrainMult = TERRAIN_MODIFIERS[terrain]?.[moveType];
   if (terrainMult) {
     stack.value *= terrainMult;
-    stack.sources.push({ name: terrain, confidence: CONFIDENCE.CONFIRMED });
+    stack.sources.push({ name: terrain, confidence: CONFIDENCE.CONFIRMED, multiplier: terrainMult });
   }
 
   const primaryFindings = [...abilityFindings, ...itemFindings].filter(
@@ -153,6 +196,16 @@ function buildModifierStack({ weather, terrain, moveType, abilityFindings, itemF
   const alternates = [...abilityFindings, ...itemFindings].filter(
     (f) => f.confidence === CONFIDENCE.POSSIBLE
   );
+
+  const ctx = { side, moveCategory };
+  for (const finding of primaryFindings) {
+    const resolveEffect = DAMAGE_EFFECTS[finding.name];
+    const multiplier = resolveEffect ? resolveEffect(ctx) : null;
+    if (multiplier != null) {
+      stack.value *= multiplier;
+      stack.sources.push({ name: finding.name, confidence: finding.confidence, multiplier });
+    }
+  }
 
   return { ...stack, primaryFindings, alternates };
 }
@@ -163,6 +216,7 @@ module.exports = {
   TERRAIN_MODIFIERS,
   ABILITY_SIGNATURES,
   ITEM_SIGNATURES,
+  DAMAGE_EFFECTS,
   detectModifiers,
   buildModifierStack,
 };
